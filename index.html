@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="試験日と1日の勉強時間を入れるだけで、今日から試験前日までの残り日数・勉強できる日数・合計時間の目安と、週ごとの勉強スケジュールが分かります。登録不要・無料、入力内容はブラウザの中だけで計算されます。">
+<title>試験日から逆算する勉強スケジュール作成ツール</title>
+<style>
+  body { font-family: sans-serif; max-width: 640px; margin: 2em auto; padding: 0 1em; line-height: 1.7; color: #222; }
+  h1 { font-size: 1.3em; }
+  label { display: block; margin: 1em 0 0.3em; font-weight: bold; }
+  input, select { font-size: 1em; padding: 0.4em; width: 100%; max-width: 280px; box-sizing: border-box; }
+  button { font-size: 1em; margin-top: 1.2em; padding: 0.6em 1.4em; cursor: pointer; }
+  #result { margin-top: 1.5em; }
+  table { border-collapse: collapse; width: 100%; margin-top: 0.8em; }
+  th, td { border: 1px solid #ccc; padding: 0.4em 0.6em; text-align: left; font-size: 0.95em; }
+  .note { font-size: 0.9em; color: #555; }
+  .error { color: #b00; font-weight: bold; }
+</style>
+</head>
+<body>
+<h1>試験日から逆算する勉強スケジュール</h1>
+<p>試験日と1日の勉強時間を入れると、今日から試験前日までの週ごとの目安が出ます。ブラウザの中で計算するだけで、入力内容はどこにも送られません。</p>
+
+<label for="examDate">試験日</label>
+<input type="date" id="examDate">
+
+<label for="minutes">1日の勉強時間（分）</label>
+<input type="number" id="minutes" min="5" max="480" step="5" value="30">
+
+<label for="restDays">週の休みの日数</label>
+<select id="restDays">
+  <option value="0">0日（毎日）</option>
+  <option value="1" selected>1日</option>
+  <option value="2">2日</option>
+</select>
+
+<button type="button" onclick="makePlan()">計画を作る</button>
+
+<div id="result" aria-live="polite"></div>
+
+<p class="note">注意：計画は「残り日数 × 1日の時間」を週に割り振った目安です。試験の科目数や教材の分量は考慮していません。</p>
+
+<script>
+function fmt(d) {
+  return d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate();
+}
+function makePlan() {
+  var out = document.getElementById('result');
+  var examVal = document.getElementById('examDate').value;
+  var minutes = parseInt(document.getElementById('minutes').value, 10);
+  var rest = parseInt(document.getElementById('restDays').value, 10);
+  if (!examVal) { out.innerHTML = '<p class="error">試験日を入れてください。</p>'; return; }
+  if (!minutes || minutes < 5 || minutes > 480) { out.innerHTML = '<p class="error">1日の勉強時間は5〜480分の範囲で入れてください。</p>'; return; }
+  var today = new Date(); today.setHours(0, 0, 0, 0);
+  var exam = new Date(examVal + 'T00:00:00'); exam.setHours(0, 0, 0, 0);
+  var daysLeft = Math.round((exam - today) / 86400000);
+  if (daysLeft <= 0) { out.innerHTML = '<p class="error">試験日は明日以降の日付にしてください。今日（' + fmt(today) + '）までの日数では計画が作れません。</p>'; return; }
+  // 試験前日までが勉強できる期間
+  var studySpan = daysLeft; // 今日から試験前日まで
+  var fullWeeks = Math.floor(studySpan / 7);
+  var restTotal = fullWeeks * rest;
+  var studyDays = studySpan - restTotal;
+  if (studyDays <= 0) { out.innerHTML = '<p class="error">休みの日数が多すぎて勉強日が0日になります。休みの日数を減らしてください。</p>'; return; }
+  var totalMinutes = studyDays * minutes;
+  var totalHours = (totalMinutes / 60).toFixed(1);
+
+  var html = '<h2>結果</h2>'
+    + '<p>今日（' + fmt(today) + '）から試験日（' + fmt(exam) + '）まで、あと <strong>' + daysLeft + '日</strong>です。<br>'
+    + '勉強できる日は <strong>' + studyDays + '日</strong>（週' + rest + '日休み）、合計の目安は <strong>' + totalMinutes + '分（約' + totalHours + '時間）</strong>です。</p>'
+    + '<table><tr><th>週</th><th>期間</th><th>勉強日</th><th>その週の目安</th></tr>';
+  var cursor = new Date(today);
+  var week = 1;
+  var remaining = studySpan;
+  while (remaining > 0) {
+    var chunk = Math.min(7, remaining);
+    var end = new Date(cursor); end.setDate(end.getDate() + chunk - 1);
+    var weekRest = (chunk === 7) ? rest : 0;
+    var weekStudyDays = chunk - weekRest;
+    var weekMinutes = weekStudyDays * minutes;
+    html += '<tr><td>第' + week + '週</td><td>' + fmt(cursor) + '〜' + fmt(end) + '</td><td>' + weekStudyDays + '日</td><td>' + weekMinutes + '分</td></tr>';
+    cursor.setDate(cursor.getDate() + chunk);
+    remaining -= chunk;
+    week++;
+  }
+  html += '</table><p class="note">週の途中で始まる・終わる週は、休みの日を引かずに日数分だけ数えています。あくまで目安として使ってください。</p>';
+  out.innerHTML = html;
+}
+</script>
+</body>
+</html>
